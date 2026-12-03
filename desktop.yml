@@ -12,9 +12,13 @@
     docker_user: "{{ lookup('env', 'USER') }}"
     # Incus (LXC system containers + KVM VMs) — join this user to incus-admin.
     virt_user: "{{ lookup('env', 'USER') }}"
+    # Android SDK command-line tools + platform versions (shared with m1).
+    android_tools_version: "13114758"
+    android_sdk_version: "35"
   roles:
     - apt
     - zsh
+    - { role: android, tags: ['android'] }
     - nvchad
     - pyenv
     - docker

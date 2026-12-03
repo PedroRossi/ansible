@@ -19,6 +19,14 @@
     path: "{{ android_home }}"
     state: directory
     mode: '0755'
+- name: Install Android prerequisites (Debian — mac gets these from brew/the OS)
+  become: yes
+  ansible.builtin.apt:
+    pkg:
+      - default-jdk      # sdkmanager/gradle are Java (trixie default = JDK 21)
+      - unzip            # for the unarchive below
+      - zsh              # the role sources ~/.zshrc via /bin/zsh
+  when: ansible_facts['system'] != 'Darwin'
 - name: Download Android Studio Command Line Tools
   get_url:
     url: "https://dl.google.com/android/repository/commandlinetools-{{ os_type_url }}-{{ android_tools_version }}_latest.zip"
@@ -55,18 +63,11 @@
 - name: Configure Shell Environment Variables
   blockinfile:
     path: "{{ user_info.home }}/.zshrc"
+    create: yes
     marker: "# {mark}: ANDROID SDK"
     block: |
       export ANDROID_HOME="{{ android_home }}"
-      export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-- name: Ensure Android directory is writable by user
-  file:
-    path: "{{ android_home }}"
-    state: directory
-    owner: "{{ android_user }}"
-    group: "{{ 'staff' if ansible_facts['system'] == 'Darwin' else android_user }}"
-    recurse: yes 
-    mode: '0755'
+      export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 - name: Accept Android SDK Licenses
   shell: |
     source {{ user_info.home }}/.zshrc
@@ -77,6 +78,7 @@
   shell: |
     source {{ user_info.home }}/.zshrc
     sdkmanager --install 'platform-tools'
+    sdkmanager --install 'emulator'
     sdkmanager --install 'platforms;android-{{ android_sdk_version }}'
     sdkmanager --install 'sources;android-{{ android_sdk_version }}'
     sdkmanager --install 'system-images;android-{{ android_sdk_version }};google_apis_playstore;arm64-v8a'
@@ -84,4 +86,14 @@
     sdkmanager --install 'ndk;27.1.12297006'
   args:
     executable: /bin/zsh
+# sdkmanager ran as root (play become), so the installed packages are root-owned.
+# Give the whole SDK back to the login user so gradle/sdkmanager work without sudo.
+- name: Make the whole SDK owned by the login user
+  file:
+    path: "{{ android_home }}"
+    state: directory
+    owner: "{{ android_user }}"
+    group: "{{ 'staff' if ansible_facts['system'] == 'Darwin' else android_user }}"
+    recurse: yes
+    mode: '0755'
 
